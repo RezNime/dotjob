@@ -1,0 +1,55 @@
+<?php
+
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\JobController;
+use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\Company\DashboardController;
+use App\Models\Company;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+// RUTE PUBLIK
+Route::get('/', function () {
+    $featuredCompanies = Company::withCount('jobs')->orderByDesc('jobs_count')->take(10)->get();
+    return Inertia::render('Welcome', [
+        'canLogin' => Route::has('login'),
+        'canRegister' => Route::has('register'),
+        'featuredCompanies' => $featuredCompanies,
+    ]);
+})->name('welcome');
+
+Route::get('/jobs', [JobController::class, 'index'])->name('jobs.index');
+Route::get('/jobs/{job}', [JobController::class, 'show'])->name('jobs.show');
+Route::get('/companies', [CompanyController::class, 'index'])->name('companies.index');
+
+
+// RUTE YANG MEMBUTUHKAN LOGIN
+Route::middleware(['auth', 'verified'])->group(function () {
+    // Rute untuk profil profesional
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::patch('/profile/details', [ProfileController::class, 'updateDetails'])->name('profile.updateDetails');
+    Route::get('/profile/applications', [ProfileController::class, 'applications'])->name('profile.applications');
+    Route::post('/jobs/{job}/apply', [JobController::class, 'apply'])->name('jobs.apply');
+
+    // RUTE KHUSUS PERUSAHAAN (TANPA PROFIL)
+    Route::middleware('is-company')->group(function () {
+        Route::get('/company/create', [CompanyController::class, 'create'])->name('company.create');
+        Route::post('/company/store', [CompanyController::class, 'store'])->name('company.store');
+        Route::get('/jobs/create', [JobController::class, 'create'])->name('jobs.create');
+        Route::post('/jobs', [JobController::class, 'store'])->name('jobs.store');
+    });
+
+    // RUTE KHUSUS PERUSAHAAN (WAJIB PUNYA PROFIL)
+    Route::middleware(['is-company', 'has-company-profile'])
+         ->prefix('company')->name('company.')->group(function() {
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::post('/applications/{jobId}/{userId}/accept', [DashboardController::class, 'acceptApplication'])->name('application.accept');
+        Route::get('/profile/edit', [CompanyController::class, 'edit'])->name('profile.edit');
+        Route::post('/profile/update', [CompanyController::class, 'update'])->name('profile.update');
+    });
+});
+
+require __DIR__.'/auth.php';
